@@ -160,6 +160,14 @@ cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_driver
 
 Battery conservation mode is **off** by default and should stay off unless the laptop lives on AC. On `ideapad_laptop` the value is `0` (Standard) / `1` (Long_Life), *not* a percentage - set `STOP_CHARGE_THRESH_BAT0=1` in `/etc/tlp.conf` and run `sudo tlp start` only if you want it.
 
+To shutdown `swanctl` before `reboot` or `shutdown` is executed:
+```bash
+sudo mkdir -p /etc/systemd/system/strongswan.service.d
+printf '[Service]\nExecStop=-/usr/bin/swanctl --terminate --ike fortigate --force\nTimeoutStopSec=15s\n' | sudo tee /etc/systemd/system/strongswan.service.d/vpn-down.conf
+sudo systemctl daemon-reload
+systemctl cat strongswan.service --no-pager
+```
+
 ### 9. Suspend & lock on lid close
 
 Lid close is handled by `systemd-logind`. In `/etc/systemd/logind.conf`, uncomment:
