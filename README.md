@@ -305,6 +305,9 @@ for dir in hypr kitty nvim rofi waybar networkmanager-dmenu pipewire; do
     ln -sfn ~/arch-dotfiles/$dir ~/.config/$dir
 done
 
+# hyprlock helper must be executable (files created via the GitHub UI are not)
+chmod +x ~/.config/hypr/capslock.sh
+
 ln -sf ~/arch-dotfiles/shell/.bash_profile ~/.bash_profile
 ln -sf ~/arch-dotfiles/shell/.bashrc ~/.bashrc
 ln -sf ~/arch-dotfiles/ssh/config ~/.ssh/config
