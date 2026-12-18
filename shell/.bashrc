@@ -262,3 +262,22 @@ pptx_to_pdf() {
         fi
     done
 }
+
+tz() {
+    local current target
+    current=$(timedatectl show -p Timezone --value)
+    case "$1" in
+        tbilisi|ge) target="Asia/Tbilisi" ;;
+        berlin|de)  target="Europe/Berlin" ;;
+        "")  # no argument: toggle between the two
+            if [ "$current" = "Europe/Berlin" ]; then
+                target="Asia/Tbilisi"
+            else
+                target="Europe/Berlin"
+            fi ;;
+        *) echo "usage: tz [tbilisi|berlin]   (no argument = toggle)"; return 1 ;;
+    esac
+    sudo timedatectl set-timezone "$target" || return 1
+    echo "Time zone: $target"
+    date '+%a %d %b %Y  %H:%M %Z (UTC%:z)'
+}
