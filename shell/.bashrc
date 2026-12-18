@@ -247,3 +247,18 @@ croissant_update() {
     cd ~/AppFiles/EnCroissant || return 1
     curl -L -o EnCroissant.AppImage "https://github.com/franciscoBSalgueiro/en-croissant/releases/download/v${v}/en-croissant_${v}_amd64.AppImage" && chmod +x EnCroissant.AppImage
 }
+
+pptx_to_pdf() {
+    if [ $# -eq 0 ]; then
+        echo "Usage: pptx_to_pdf <file.pptx> [more_files.pptx...]"
+        return 1
+    fi
+
+    for file in "$@"; do
+        if [ -f "$file" ]; then
+            soffice --headless --convert-to pdf "$file" --outdir "$(dirname "$file")"
+        else
+            echo "File not found: $file"
+        fi
+    done
+}
