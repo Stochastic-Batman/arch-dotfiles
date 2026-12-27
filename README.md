@@ -52,9 +52,10 @@ arch-dotfiles/
 │   └── .bash_profile       # auto-login + auto-start Hyprland on tty1
 ├── ssh/
 │   └── config              # GitHub uses ed25519 key
-└── waybar/
-    ├── config.jsonc         # modules: workspaces, clock, cpu, memory, battery, wifi
-    └── style.css            # styling
+├── waybar/
+│   ├── config.jsonc         # modules: workspaces, clock, cpu, memory, battery, wifi
+│   └── style.css            # styling
+└── chrome-flags.conf        # native Wayland for Chrome (fixes fullscreen)
 ```
 
 ## Prerequisites
@@ -311,6 +312,9 @@ chmod +x ~/.config/hypr/capslock.sh
 ln -sf ~/arch-dotfiles/shell/.bash_profile ~/.bash_profile
 ln -sf ~/arch-dotfiles/shell/.bashrc ~/.bashrc
 ln -sf ~/arch-dotfiles/ssh/config ~/.ssh/config
+
+# Chrome: native Wayland so fullscreen works
+ln -sf ~/arch-dotfiles/chrome-flags.conf ~/.config/chrome-flags.conf
 
 # for En Croissant
 mkdir -p ~/.local/share/applications
