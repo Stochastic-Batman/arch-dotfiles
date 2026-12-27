@@ -45,6 +45,13 @@ bt_radio_on() {
     sudo rfkill unblock bluetooth
     sudo systemctl start bluetooth
     sleep 1
+    bluetoothctl power on > /dev/null
+    sleep 1
+}
+
+# Power up only if the adapter is not already on
+_bt_ready() {
+    bluetoothctl show | grep -q "Powered: yes" || bt_radio_on
 }
 
 bt_radio_off() {
@@ -63,15 +70,18 @@ bt_reset() {
 }
 
 # --- Devices ---
-EARBUDS_MAC="3C:B0:ED:AF:08:B2"
+MAJOR_EARBUDS_MAC="43:48:45:30:98:F5"      # Marshall Major V
+AIRPODS_EARBUDS_MAC="EC:E9:D2:71:E5:A4"    # AirPods Pro
+NOTHING_EARBUDS_MAC="3C:B0:ED:AF:08:B2"    # Nothing Ear (3a)
+JBL_EARBUDS_MAC="C4:A9:B8:DE:6A:4B"        # JBL
 CONTROLLER_MAC="A0:FA:9C:D3:8F:4B"
-GF_EARBUDS_MAC="C4:A9:B8:DE:6A:4B"
 SPEAKER_SINK="alsa_output.pci-0000_04_00.6.HiFi__Speaker__sink"
 
 # Mute laptop speaker while ANY earbuds are connected; unmute when none are.
 # Deliberately ignores the controller.
 _speaker_auto() {
-    if bluetoothctl devices Connected | grep -qE "$EARBUDS_MAC|$GF_EARBUDS_MAC"; then
+    local all="$MAJOR_EARBUDS_MAC|$AIRPODS_EARBUDS_MAC|$NOTHING_EARBUDS_MAC|$JBL_EARBUDS_MAC"
+    if bluetoothctl devices Connected | grep -qE "$all"; then
         pactl set-sink-mute "$SPEAKER_SINK" 1
         echo "Earbuds connected -> laptop speaker muted."
     else
@@ -82,6 +92,10 @@ _speaker_auto() {
 
 _bt_connect() {
     local mac="$1" name="$2"
+    if [[ "$mac" == XX:* ]]; then
+        echo "$name has no MAC address yet - set it in ~/.bashrc."
+        return 1
+    fi
     if bluetoothctl devices Connected | grep -q "$mac"; then
         echo "$name already connected."
         return 0
@@ -94,8 +108,49 @@ _bt_connect() {
         || echo "$name FAILED - try again or run bt_reset."
 }
 
+_radio_off_if_idle() {
+    if [ -z "$(bluetoothctl devices Connected)" ]; then
+        echo "Nothing else connected - turning radio off."
+        bt_radio_off
+    else
+        echo "Still connected, leaving radio on:"
+        bluetoothctl devices Connected
+    fi
+}
+
+_ear_on() {    # MAC NAME
+    _bt_ready
+    _bt_connect "$1" "$2"
+    _speaker_auto
+}
+
+_ear_off() {   # MAC NAME
+    echo "Disconnecting $2..."
+    bluetoothctl disconnect "$1" > /dev/null 2>&1
+    sleep 1
+    _speaker_auto
+    _radio_off_if_idle
+}
+
+_ear_both_on() {   # MAC1 NAME1 MAC2 NAME2
+    _bt_ready
+    _bt_connect "$1" "$2"
+    _bt_connect "$3" "$4"
+    pactl set-default-sink combine_all_sinks
+    _speaker_auto
+    bluetoothctl devices Connected
+}
+
+_ear_both_off() {  # MAC1 MAC2
+    bluetoothctl disconnect "$1" > /dev/null 2>&1
+    bluetoothctl disconnect "$2" > /dev/null 2>&1
+    sleep 1
+    _speaker_auto
+    _radio_off_if_idle
+}
+
 controller_on() {
-    systemctl is-active --quiet bluetooth || bt_radio_on
+    _bt_ready
     echo "Connecting to DualSense Wireless Controller..."
     bluetoothctl connect "$CONTROLLER_MAC"
 }
@@ -104,66 +159,24 @@ controller_off() {
     echo "Disconnecting DualSense..."
     bluetoothctl disconnect "$CONTROLLER_MAC" > /dev/null 2>&1
     sleep 1
-    if [ -z "$(bluetoothctl devices Connected)" ]; then
-        echo "Nothing else connected - turning radio off."
-        bt_radio_off
-    else
-        echo "Still connected, leaving radio on:"
-        bluetoothctl devices Connected
-    fi
+    _radio_off_if_idle
 }
 
-ear_on() {
-    systemctl is-active --quiet bluetooth || bt_radio_on
-    _bt_connect "$EARBUDS_MAC" "Nothing Ear (a)"
-    _speaker_auto
-}
+# Current earphones: Major V + AirPods Pro
+ear_on()       { _ear_on  "$MAJOR_EARBUDS_MAC"   "Marshall Major V"; }
+ear_off()      { _ear_off "$MAJOR_EARBUDS_MAC"   "Marshall Major V"; }
+gf_ear_on()    { _ear_on  "$AIRPODS_EARBUDS_MAC" "AirPods Pro"; }
+gf_ear_off()   { _ear_off "$AIRPODS_EARBUDS_MAC" "AirPods Pro"; }
+ear_both_on()  { _ear_both_on  "$MAJOR_EARBUDS_MAC" "Marshall Major V" "$AIRPODS_EARBUDS_MAC" "AirPods Pro"; }
+ear_both_off() { _ear_both_off "$MAJOR_EARBUDS_MAC" "$AIRPODS_EARBUDS_MAC"; }
 
-ear_off() {
-    echo "Disconnecting Nothing Ear (a)..."
-    bluetoothctl disconnect "$EARBUDS_MAC" > /dev/null 2>&1
-    sleep 1
-    _speaker_auto
-    if [ -z "$(bluetoothctl devices Connected)" ]; then
-        echo "Nothing else connected - turning radio off."
-        bt_radio_off
-    else
-        echo "Still connected, leaving radio on:"
-        bluetoothctl devices Connected
-    fi
-}
-
-gf_ear_on() {
-    systemctl is-active --quiet bluetooth || bt_radio_on
-    _bt_connect "$GF_EARBUDS_MAC" "JBL Vibe Beam 2"
-    _speaker_auto
-}
-
-gf_ear_off() {
-    echo "Disconnecting JBL Vibe Beam 2..."
-    bluetoothctl disconnect "$GF_EARBUDS_MAC" > /dev/null 2>&1
-    sleep 1
-    _speaker_auto
-    [ -z "$(bluetoothctl devices Connected)" ] && bt_radio_off
-}
-
-ear_both_on() {
-    systemctl is-active --quiet bluetooth || bt_radio_on
-    _bt_connect "$EARBUDS_MAC"    "Nothing Ear (a)"
-    _bt_connect "$GF_EARBUDS_MAC" "JBL Vibe Beam 2"
-    pactl set-default-sink combine_all_sinks
-    _speaker_auto
-    bluetoothctl devices Connected
-}
-
-ear_both_off() {
-    bluetoothctl disconnect "$EARBUDS_MAC"    > /dev/null 2>&1
-    bluetoothctl disconnect "$GF_EARBUDS_MAC" > /dev/null 2>&1
-    sleep 1
-    _speaker_auto
-    [ -z "$(bluetoothctl devices Connected)" ] && bt_radio_off
-    echo "Both disconnected."
-}
+# Old earphones: Nothing + JBL
+ear_on_nothing()    { _ear_on  "$NOTHING_EARBUDS_MAC" "Nothing Ear (3a)"; }
+ear_off_nothing()   { _ear_off "$NOTHING_EARBUDS_MAC" "Nothing Ear (3a)"; }
+gf_ear_on_jbl()     { _ear_on  "$JBL_EARBUDS_MAC" "JBL"; }
+gf_ear_off_jbl()    { _ear_off "$JBL_EARBUDS_MAC" "JBL"; }
+ear_both_on_old()   { _ear_both_on  "$NOTHING_EARBUDS_MAC" "Nothing Ear (3a)" "$JBL_EARBUDS_MAC" "JBL"; }
+ear_both_off_old()  { _ear_both_off "$NOTHING_EARBUDS_MAC" "$JBL_EARBUDS_MAC"; }
 
 bt_status() {
     bluetoothctl devices Connected
@@ -240,6 +253,8 @@ open() {
     fi
     disown -a 2>/dev/null
 }
+export PATH="$HOME/.local/bin:$PATH"
+export EDITOR=nvim
 
 croissant_update() {
     local v="$1"
